@@ -19,5 +19,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "verificador_dias_festivos"
+rootProject.name = "verificador-dias-festivos"
 include(":app")

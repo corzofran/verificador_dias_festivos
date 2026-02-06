@@ -3,79 +3,61 @@ package com.example.verificador_dias_festivos
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.verificador_dias_festivos.core.di.AppContainer
-import com.example.verificador_dias_festivos.features.countryinfo.di.CountryInfoModule
-import com.example.verificador_dias_festivos.features.countryinfo.presentation.screens.CountrySelectionScreen
-import com.example.verificador_dias_festivos.features.countryinfo.presentation.screens.HolidayListScreen
-import com.example.verificador_dias_festivos.features.countryinfo.presentation.viewmodels.HolidayViewModel
-import com.example.verificador_dias_festivos.ui.theme.VerificadorDiasFestivosTheme
+import com.example.verificador_dias_festivos.features.holidayinfo.presentation.screens.HolidayScreen
+import com.example.verificador_dias_festivos.features.holidayinfo.presentation.viewmodels.HolidayViewModel
+import com.example.verificador_dias_festivos.features.holidayinfo.presentation.viewmodels.HolidayViewModelFactory
+import com.example.verificador_dias_festivos.ui.theme.VerificadordiasfestivosTheme
 
 class MainActivity : ComponentActivity() {
 
-    private lateinit var appContainer: AppContainer
-    private lateinit var countryInfoModule: CountryInfoModule
-
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
 
-        // Initialize DI
-        appContainer = AppContainer()
-        countryInfoModule = CountryInfoModule(appContainer)
+        // 1. Instanciamos el contenedor directamente aquí, pasando el contexto
+        val appContainer = AppContainer(this)
+
+        // 2. Usamos los casos de uso del contenedor para la Factory
+        val factory = HolidayViewModelFactory(
+            appContainer.getNextPublicHolidaysUseCase,
+            appContainer.checkIfTodayIsHolidayUseCase
+        )
+
+        // 3. Obtenemos el ViewModel
+        val viewModel = ViewModelProvider(this, factory)[HolidayViewModel::class.java]
 
         setContent {
-            VerificadorDiasFestivosTheme {
-                Surface(
+            VerificadordiasfestivosTheme {
+                val uiState by viewModel.uiState.collectAsState()
+
+                Scaffold(
                     modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    HolidayApp(countryInfoModule)
+                    topBar = {
+                        TopAppBar(
+                            title = { Text("Verificador de Festivos") }
+                        )
+                    }
+                ) { innerPadding ->
+                    HolidayScreen(
+                        uiState = uiState,
+                        onRetry = { viewModel.fetchData("MX") },
+                        modifier = Modifier.padding(innerPadding)
+                    )
                 }
             }
         }
-    }
-}
-
-@Composable
-fun HolidayApp(countryInfoModule: CountryInfoModule) {
-
-    val viewModel: HolidayViewModel = viewModel(
-        factory = object : ViewModelProvider.Factory {
-            override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                if (modelClass.isAssignableFrom(HolidayViewModel::class.java)) {
-                    @Suppress("UNCHECKED_CAST")
-                    return countryInfoModule.provideHolidayViewModel() as T
-                }
-                throw IllegalArgumentException("Unknown ViewModel class")
-            }
-        }
-    )
-
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    var showHolidayList by remember { mutableStateOf(false) }
-
-    if (showHolidayList && uiState.selectedCountry != null) {
-        HolidayListScreen(
-            uiState = uiState,
-            onBackPressed = { showHolidayList = false },
-            onRefresh = { viewModel.refresh() }
-        )
-    } else {
-        CountrySelectionScreen(
-            uiState = uiState,
-            onCountrySelected = { country ->
-                viewModel.selectCountry(country)
-                showHolidayList = true
-            },
-            onRetry = { viewModel.loadCountries() }
-        )
     }
 }
